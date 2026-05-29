@@ -1,0 +1,104 @@
+════════════════════════════════════════════════════════════
+PASO 2 — Repositorio (patrón Repository)
+════════════════════════════════════════════════════════════
+
+¿QUÉ VAMOS A HACER Y POR QUÉ?
+Crear el archivo que contiene TODAS las consultas SQL de la aplicación,
+centralizadas en un solo lugar. Si mañana cambiamos de SQLite a PostgreSQL,
+solo modificamos este archivo, no tocamos nada más.
+
+► NOTA PEDAGÓGICA — Patrón Repository:
+  El Repository actúa como un "traductor" entre tu lógica de negocio
+  y la base de datos. Tu servicio no sabe ni le importa si usas SQL,
+  MongoDB o una API externa — simplemente llama a findAll(), create(), etc.
+  Esto se llama "separación de responsabilidades".
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CREAR: src/repositories/barber.repository.js
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+/*
+ * ARCHIVO: barber.repository.js
+ * ROL: Todas las consultas SQL relacionadas con barberos
+ * CAPA: Repository
+ */
+
+const db = require('../database/connection'); // Importa la conexión compartida
+
+/* ─── findAll ───────────────────────────────────────────────
+   Devuelve todos los barberos ordenados por nombre.
+   .all() retorna un array de objetos JS, uno por fila. */
+const findAll = () => {
+  return db.prepare('SELECT * FROM barbers ORDER BY name ASC').all();
+};
+
+/* ─── findById ──────────────────────────────────────────────
+   Busca un barbero por su ID.
+   .get() retorna UN objeto o undefined si no existe.
+   El parámetro ? es reemplazado de forma segura (evita SQL injection). */
+const findById = (id) => {
+  return db.prepare('SELECT * FROM barbers WHERE id = ?').get(id);
+};
+
+/* ─── create ────────────────────────────────────────────────
+   Inserta un nuevo barbero y retorna el objeto completo recién creado.
+   Usamos @name en lugar de ? para mayor legibilidad con objetos. */
+const create = ({ name, specialty, phone }) => {
+  const stmt = db.prepare(`
+    INSERT INTO barbers (name, specialty, phone)
+    VALUES (@name, @specialty, @phone)
+  `);
+
+  const result = stmt.run({ name, specialty, phone });
+
+  /* result.lastInsertRowid contiene el id del registro recién creado */
+  return findById(result.lastInsertRowid);
+};
+
+/* ─── update ────────────────────────────────────────────────
+   Actualiza los campos de un barbero existente.
+   Recibe id por separado para usarlo en el WHERE. */
+const update = (id, { name, specialty, phone, active }) => {
+  const stmt = db.prepare(`
+    UPDATE barbers
+    SET name = @name,
+        specialty = @specialty,
+        phone = @phone,
+        active = @active
+    WHERE id = @id
+  `);
+
+  stmt.run({ id, name, specialty, phone, active });
+
+  /* Retornamos el barbero actualizado para confirmación */
+  return findById(id);
+};
+
+/* ─── remove ────────────────────────────────────────────────
+   Elimina un barbero por ID.
+   .run() retorna info de la operación, incluyendo changes (filas afectadas). */
+const remove = (id) => {
+  const result = db.prepare('DELETE FROM barbers WHERE id = ?').run(id);
+  return result.changes; // 1 si se eliminó, 0 si no existía
+};
+
+/* Exportamos todas las funciones juntas como un objeto */
+module.exports = { findAll, findById, create, update, remove };
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+VERIFICACIÓN DEL PASO 2
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Prueba rápida en la terminal. Crea un archivo temporal test-repo.js en la raíz:
+
+  const repo = require('./src/repositories/barber.repository');
+  console.log(repo.findAll());
+
+Ejecútalo con:
+
+  node test-repo.js
+
+Debes ver un array con los 3 barberos del seed.
+Cuando funcione, elimina test-repo.js y di "siguiente".

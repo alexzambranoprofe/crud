@@ -1,0 +1,156 @@
+════════════════════════════════════════════════════════════
+PASO 6 — Prueba completa y repaso de lo aprendido
+════════════════════════════════════════════════════════════
+
+¿QUÉ VAMOS A HACER Y POR QUÉ?
+Verificar el flujo completo de extremo a extremo, diagnosticar los errores
+más comunes y hacer un repaso de la arquitectura que construimos.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+6.1 — VERIFICACIÓN PASO A PASO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Sigue esta lista en orden. Marca cada uno cuando funcione:
+
+  [ ] Servidor arranca sin errores
+        npm start
+        → debe mostrar "Servidor corriendo en http://localhost:3000"
+
+  [ ] API responde correctamente
+        curl http://localhost:3000/api/barbers
+        → { "ok": true, "data": [...] }
+
+  [ ] Frontend carga en el navegador
+        Abrir: http://localhost:3000
+        → Deben verse las tarjetas de barberos
+
+  [ ] Crear barbero desde el formulario
+        Llenar nombre, especialidad y teléfono (formato 555-1234)
+        → Aparece mensaje verde y se suma una tarjeta nueva
+
+  [ ] Validación de errores
+        Intentar crear con nombre vacío
+        → Aparece mensaje rojo con el error en español
+
+  [ ] Editar barbero
+        Clic en "Editar" en cualquier tarjeta
+        → El formulario se llena con sus datos
+        Cambiar algo y guardar
+        → La tarjeta se actualiza
+
+  [ ] Cambiar estado a Inactivo
+        Editar un barbero, cambiar Estado a "Inactivo", guardar
+        → El badge cambia a rojo "Inactivo"
+
+  [ ] Eliminar barbero
+        Clic en "Eliminar", confirmar en el alert
+        → La tarjeta desaparece
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+6.2 — ERRORES COMUNES Y SOLUCIONES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+PROBLEMA: "Cannot find module 'better-sqlite3'"
+SOLUCIÓN: npm install  (reinstala dependencias)
+
+PROBLEMA: El frontend no carga los barberos (lista vacía)
+SOLUCIÓN: Abre DevTools → consola. Si ves "Failed to fetch":
+          → El servidor no está corriendo. Ejecutar npm start
+
+PROBLEMA: Error CORS en la consola del navegador
+SOLUCIÓN: Verificar que en index.js está: app.use(cors())
+          y que el servidor fue reiniciado después del cambio
+
+PROBLEMA: "El teléfono debe tener el formato 555-1234"
+SOLUCIÓN: El teléfono DEBE seguir exactamente ese patrón: 3 dígitos, guión, 4 dígitos
+
+PROBLEMA: Los cambios en el código no se reflejan
+SOLUCIÓN: Reiniciar el servidor (Ctrl+C y npm start de nuevo)
+          Para el frontend: Ctrl+F5 en el navegador (forzar recarga)
+
+PROBLEMA: barbershop.db ya tiene datos de pruebas anteriores
+SOLUCIÓN: Borrar el archivo barbershop.db y correr node src/database/seed.js
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+6.3 — REPASO DE ARQUITECTURA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+FLUJO DE UNA PETICIÓN (ej: crear barbero):
+
+  Navegador
+    │  POST /api/barbers  { name, specialty, phone }
+    ▼
+  index.js              → recibe la petición y la pasa a las rutas
+    │
+    ▼
+  barber.routes.js      → router.post('/') → llama al controlador
+    │
+    ▼
+  barber.controller.js  → lee req.body, llama al servicio
+    │
+    ▼
+  barber.service.js     → valida los datos, lanza error si algo falla
+    │
+    ▼
+  barber.repository.js  → ejecuta INSERT en SQLite
+    │
+    ▼
+  barbershop.db         → guarda el registro
+    │
+    ▼ (regresa el objeto creado en cada capa)
+  barber.controller.js  → responde res.json({ ok:true, data: barber })
+    │
+    ▼
+  Navegador             → React actualiza la lista con useState
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+6.4 — RESUMEN DE CONCEPTOS APRENDIDOS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+BACKEND:
+  ✓ API REST       → 5 endpoints estándar (GET, POST, PUT, DELETE)
+  ✓ Express        → framework HTTP para Node.js
+  ✓ CORS           → permite peticiones cross-origin
+  ✓ SQLite         → base de datos embebida en un archivo .db
+  ✓ Repository     → capa que centraliza todas las queries SQL
+  ✓ Service        → capa con validaciones y lógica de negocio
+  ✓ Controller     → traduce HTTP ↔ Service
+
+FRONTEND:
+  ✓ React via CDN  → sin bundler, listo en un archivo HTML
+  ✓ useState       → estado local del componente
+  ✓ useEffect      → ejecutar código al montar el componente
+  ✓ fetch API      → llamadas HTTP al backend desde el navegador
+  ✓ Componentes    → App (padre), BarberForm, BarberCard
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+6.5 — ESTRUCTURA FINAL DEL PROYECTO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+barbershop-api/
+├── src/
+│   ├── database/
+│   │   ├── connection.js      ← abre la conexión SQLite
+│   │   ├── schema.sql         ← define la tabla barbers
+│   │   └── seed.js            ← crea tabla e inserta datos de prueba
+│   ├── repositories/
+│   │   └── barber.repository.js  ← todas las queries SQL
+│   ├── services/
+│   │   └── barber.service.js     ← validaciones y reglas de negocio
+│   ├── controllers/
+│   │   └── barber.controller.js  ← maneja req/res HTTP
+│   └── routes/
+│       └── barber.routes.js      ← mapea URLs a controladores
+├── frontend/
+│   └── index.html             ← SPA React completa via CDN
+├── barbershop.db              ← archivo de base de datos (generado)
+├── package.json
+└── index.js                   ← servidor Express (punto de entrada)
+
+
+¡CRUD completo terminado!

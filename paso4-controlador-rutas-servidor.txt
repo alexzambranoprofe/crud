@@ -1,0 +1,197 @@
+════════════════════════════════════════════════════════════
+PASO 4 — Controlador, rutas y servidor Express
+════════════════════════════════════════════════════════════
+
+¿QUÉ VAMOS A HACER Y POR QUÉ?
+Crear la capa HTTP: el controlador convierte requests en llamadas al servicio
+y las respuestas del servicio en JSON. Las rutas mapean URLs a controladores.
+El index.js arranca Express y conecta todo.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+4.1 — CREAR: src/controllers/barber.controller.js
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+/*
+ * ARCHIVO: barber.controller.js
+ * ROL: Traduce HTTP requests en llamadas al servicio y responde JSON
+ * CAPA: Controller
+ */
+
+const service = require('../services/barber.service');
+
+/* ─── getAll ─────────────────────────────────────────────────
+   GET /api/barbers
+   Responde con la lista completa de barberos. */
+const getAll = (req, res) => {
+  try {
+    const barbers = service.getAll();
+    res.json({ ok: true, data: barbers });
+  } catch (err) {
+    res.status(err.status || 500).json({ ok: false, message: err.message });
+  }
+};
+
+/* ─── getById ────────────────────────────────────────────────
+   GET /api/barbers/:id
+   req.params.id llega como string, lo convertimos a número. */
+const getById = (req, res) => {
+  try {
+    const barber = service.getById(Number(req.params.id));
+    res.json({ ok: true, data: barber });
+  } catch (err) {
+    res.status(err.status || 500).json({ ok: false, message: err.message });
+  }
+};
+
+/* ─── create ─────────────────────────────────────────────────
+   POST /api/barbers
+   El cuerpo JSON llega en req.body (Express lo parsea automáticamente). */
+const create = (req, res) => {
+  try {
+    const barber = service.createBarber(req.body);
+    res.status(201).json({ ok: true, data: barber }); // 201 Created
+  } catch (err) {
+    res.status(err.status || 500).json({ ok: false, message: err.message });
+  }
+};
+
+/* ─── update ─────────────────────────────────────────────────
+   PUT /api/barbers/:id */
+const update = (req, res) => {
+  try {
+    const barber = service.updateBarber(Number(req.params.id), req.body);
+    res.json({ ok: true, data: barber });
+  } catch (err) {
+    res.status(err.status || 500).json({ ok: false, message: err.message });
+  }
+};
+
+/* ─── remove ─────────────────────────────────────────────────
+   DELETE /api/barbers/:id */
+const remove = (req, res) => {
+  try {
+    service.deleteBarber(Number(req.params.id));
+    res.json({ ok: true, message: 'Barbero eliminado correctamente' });
+  } catch (err) {
+    res.status(err.status || 500).json({ ok: false, message: err.message });
+  }
+};
+
+module.exports = { getAll, getById, create, update, remove };
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+4.2 — CREAR: src/routes/barber.routes.js
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+/*
+ * ARCHIVO: barber.routes.js
+ * ROL: Mapea los endpoints HTTP a sus controladores
+ * CAPA: Routes
+ */
+
+const { Router } = require('express');
+const controller = require('../controllers/barber.controller');
+
+const router = Router(); // Crea un mini-router de Express
+
+/* Los 5 endpoints REST estándar para un recurso */
+router.get('/',     controller.getAll);   // Listar todos
+router.get('/:id',  controller.getById);  // Obtener uno
+router.post('/',    controller.create);   // Crear
+router.put('/:id',  controller.update);   // Actualizar completo
+router.delete('/:id', controller.remove); // Eliminar
+
+module.exports = router;
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+4.3 — CREAR: index.js (en la raíz del proyecto)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+/*
+ * ARCHIVO: index.js
+ * ROL: Punto de entrada — configura Express y levanta el servidor
+ * CAPA: Server
+ */
+
+const express = require('express');
+const cors    = require('cors');
+const path    = require('path');
+
+/* Inicializamos la base de datos al arrancar (crea tabla si no existe) */
+require('./src/database/seed');
+
+const barberRoutes = require('./src/routes/barber.routes');
+
+const app  = express();
+const PORT = 3000;
+
+/* ─── Middlewares globales ───────────────────────────────────
+   cors()         → permite peticiones desde el frontend (otro origen)
+   express.json() → parsea el body de las requests como JSON automáticamente */
+app.use(cors());
+app.use(express.json());
+
+/* ─── Archivos estáticos ─────────────────────────────────────
+   Sirve el frontend desde la carpeta /frontend
+   Al entrar a http://localhost:3000 cargará frontend/index.html */
+app.use(express.static(path.join(__dirname, 'frontend')));
+
+/* ─── Rutas de la API ────────────────────────────────────────
+   Todos los endpoints de barberos quedan bajo /api/barbers */
+app.use('/api/barbers', barberRoutes);
+
+/* ─── Arranque del servidor ──────────────────────────────────*/
+app.listen(PORT, () => {
+  console.log(`Servidor corriendo en http://localhost:${PORT}`);
+  console.log(`API disponible en  http://localhost:${PORT}/api/barbers`);
+});
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+4.4 — AGREGAR script en package.json
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Abre package.json y dentro de "scripts" agrega:
+
+  "start": "node index.js"
+
+Quedará así:
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node index.js"
+  }
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+VERIFICACIÓN — PRUEBAS CON CURL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Primero arranca el servidor:
+
+  npm start
+
+Luego en OTRA terminal prueba cada endpoint:
+
+  # Listar todos los barberos
+  curl http://localhost:3000/api/barbers
+
+  # Obtener barbero con id 1
+  curl http://localhost:3000/api/barbers/1
+
+  # Crear un barbero nuevo
+  curl -X POST http://localhost:3000/api/barbers \
+    -H "Content-Type: application/json" \
+    -d '{"name":"Mario López","specialty":"Corte clásico","phone":"555-2025"}'
+
+  # Actualizar el barbero con id 1
+  curl -X PUT http://localhost:3000/api/barbers/1 \
+    -H "Content-Type: application/json" \
+    -d '{"name":"Carlos M.","specialty":"Fade premium","phone":"555-1001","active":1}'
+
+  # Eliminar el barbero con id 4
+  curl -X DELETE http://localhost:3000/api/barbers/4
+
+Si todos responden con { "ok": true, ... } → Paso 4 completado. Di "siguiente".

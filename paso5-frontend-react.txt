@@ -1,0 +1,318 @@
+════════════════════════════════════════════════════════════
+PASO 5 — Frontend React (via CDN, sin bundler)
+════════════════════════════════════════════════════════════
+
+¿QUÉ VAMOS A HACER Y POR QUÉ?
+Crear una Single Page App con React puro cargado desde CDN.
+Sin Node, sin npm, sin Webpack — solo un archivo HTML que el navegador
+puede abrir directamente. Ideal para aprender React sin configuración extra.
+
+► NOTA PEDAGÓGICA:
+  Babel Standalone (también via CDN) compila JSX en el navegador al vuelo.
+  En producción esto es lento, pero para aprender y proyectos pequeños
+  es perfecto. El atributo type="text/babel" le dice al navegador que
+  Babel debe procesar ese script antes de ejecutarlo.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CREAR: frontend/index.html
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Barbershop CRUD</title>
+
+  <!-- React y ReactDOM desde CDN (sin instalar nada) -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <!-- Babel Standalone: compila JSX en el navegador -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    /* Reset y variables de color */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, sans-serif; background: #f5f5f5; color: #333; }
+
+    .container { max-width: 900px; margin: 30px auto; padding: 0 20px; }
+    h1 { text-align: center; margin-bottom: 24px; color: #222; }
+
+    /* Mensajes de éxito y error */
+    .msg { padding: 10px 16px; border-radius: 6px; margin-bottom: 16px; font-weight: bold; }
+    .msg.ok    { background: #d4edda; color: #155724; }
+    .msg.error { background: #f8d7da; color: #721c24; }
+
+    /* Formulario */
+    .form-card { background: white; padding: 24px; border-radius: 8px;
+                 box-shadow: 0 2px 6px rgba(0,0,0,.1); margin-bottom: 30px; }
+    .form-card h2 { margin-bottom: 16px; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; margin-bottom: 4px; font-size: 14px; }
+    .form-group input, .form-group select {
+      width: 100%; padding: 8px 10px; border: 1px solid #ccc;
+      border-radius: 4px; font-size: 14px; }
+    .btn { padding: 9px 18px; border: none; border-radius: 4px;
+           cursor: pointer; font-size: 14px; margin-right: 8px; }
+    .btn-primary  { background: #007bff; color: white; }
+    .btn-secondary{ background: #6c757d; color: white; }
+    .btn-warning  { background: #ffc107; color: #212529; }
+    .btn-danger   { background: #dc3545; color: white; }
+
+    /* Tarjetas de barberos */
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px,1fr)); gap: 16px; }
+    .card { background: white; border-radius: 8px; padding: 16px;
+            box-shadow: 0 2px 6px rgba(0,0,0,.1); }
+    .card h3 { margin-bottom: 6px; }
+    .card p  { font-size: 13px; color: #555; margin-bottom: 4px; }
+    .card .badge { display: inline-block; padding: 2px 8px; border-radius: 12px;
+                   font-size: 12px; margin-bottom: 10px; }
+    .badge.active   { background: #d4edda; color: #155724; }
+    .badge.inactive { background: #f8d7da; color: #721c24; }
+    .card-actions { display: flex; gap: 8px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+
+<div id="root"></div>
+
+<!-- type="text/babel" → Babel lo intercepta y compila JSX -->
+<script type="text/babel">
+
+/* URL base de nuestra API (el servidor Express del Paso 4) */
+const API = 'http://localhost:3000/api/barbers';
+
+/* ════════════════════════════════════════════════════════════
+   COMPONENTE: App  (raíz de la aplicación)
+   Maneja el estado global: lista de barberos, formulario y mensajes.
+════════════════════════════════════════════════════════════ */
+function App() {
+  /* useState guarda la lista de barberos en memoria del componente */
+  const [barbers, setBarbers] = React.useState([]);
+
+  /* editingBarber: null = modo crear; objeto = modo editar */
+  const [editingBarber, setEditingBarber] = React.useState(null);
+
+  /* Mensaje de feedback al usuario */
+  const [msg, setMsg] = React.useState(null); // { text, type: 'ok'|'error' }
+
+  /* useEffect con [] se ejecuta UNA sola vez al montar el componente
+     Es el equivalente React de "cuando la página carga, cargar datos" */
+  React.useEffect(() => {
+    loadBarbers();
+  }, []);
+
+  /* ── loadBarbers ────────────────────────────────────────────
+     Llama a GET /api/barbers y actualiza el estado */
+  const loadBarbers = async () => {
+    try {
+      const res  = await fetch(API);
+      const json = await res.json();
+      if (json.ok) setBarbers(json.data);
+    } catch (e) {
+      showMsg('No se pudo conectar con el servidor', 'error');
+    }
+  };
+
+  /* ── showMsg ────────────────────────────────────────────────
+     Muestra un mensaje y lo oculta automáticamente en 3 segundos */
+  const showMsg = (text, type = 'ok') => {
+    setMsg({ text, type });
+    setTimeout(() => setMsg(null), 3000);
+  };
+
+  /* ── handleSave ─────────────────────────────────────────────
+     El formulario llama a esta función con los datos.
+     Decide si es POST (crear) o PUT (editar) según editingBarber. */
+  const handleSave = async (data) => {
+    try {
+      const isEditing = editingBarber !== null;
+      const url     = isEditing ? `${API}/${editingBarber.id}` : API;
+      const method  = isEditing ? 'PUT' : 'POST';
+
+      const res  = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      const json = await res.json();
+
+      if (json.ok) {
+        showMsg(isEditing ? 'Barbero actualizado' : 'Barbero creado');
+        setEditingBarber(null); // Limpiamos modo edición
+        loadBarbers();          // Recargamos la lista
+      } else {
+        showMsg(json.message, 'error');
+      }
+    } catch (e) {
+      showMsg('Error al guardar', 'error');
+    }
+  };
+
+  /* ── handleDelete ───────────────────────────────────────────
+     Pide confirmación antes de eliminar */
+  const handleDelete = async (id, name) => {
+    if (!window.confirm(`¿Eliminar a ${name}?`)) return;
+
+    try {
+      const res  = await fetch(`${API}/${id}`, { method: 'DELETE' });
+      const json = await res.json();
+
+      if (json.ok) {
+        showMsg('Barbero eliminado');
+        loadBarbers();
+      } else {
+        showMsg(json.message, 'error');
+      }
+    } catch (e) {
+      showMsg('Error al eliminar', 'error');
+    }
+  };
+
+  /* ── Render ─────────────────────────────────────────────────*/
+  return (
+    <div className="container">
+      <h1>✂ Barbershop CRUD</h1>
+
+      {/* Mensaje de feedback (visible solo cuando msg no es null) */}
+      {msg && <div className={`msg ${msg.type}`}>{msg.text}</div>}
+
+      {/* Formulario reutilizable: recibe el barbero a editar (o null) */}
+      <BarberForm
+        barber={editingBarber}
+        onSave={handleSave}
+        onCancel={() => setEditingBarber(null)}
+      />
+
+      {/* Lista de tarjetas */}
+      <div className="cards">
+        {barbers.map(b => (
+          <BarberCard
+            key={b.id}
+            barber={b}
+            onEdit={() => setEditingBarber(b)}
+            onDelete={() => handleDelete(b.id, b.name)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
+   COMPONENTE: BarberForm
+   Formulario de crear/editar. Recibe:
+     barber  → null (crear) o un objeto (editar)
+     onSave  → función que llama App al enviar
+     onCancel→ función para cancelar edición
+════════════════════════════════════════════════════════════ */
+function BarberForm({ barber, onSave, onCancel }) {
+  /* Inicializamos el formulario con los datos del barbero (editar)
+     o con campos vacíos (crear) */
+  const empty = { name: '', specialty: '', phone: '', active: 1 };
+
+  const [form, setForm] = React.useState(barber || empty);
+
+  /* Cuando cambia la prop barber (seleccionamos otro para editar),
+     sincronizamos el formulario */
+  React.useEffect(() => {
+    setForm(barber || empty);
+  }, [barber]);
+
+  /* Actualiza solo el campo que cambió, manteniendo el resto */
+  const handleChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault(); // Evita que la página recargue (comportamiento default del form)
+    onSave(form);
+  };
+
+  return (
+    <div className="form-card">
+      <h2>{barber ? `Editando: ${barber.name}` : 'Agregar barbero'}</h2>
+      <form onSubmit={handleSubmit}>
+        <div className="form-group">
+          <label>Nombre</label>
+          <input name="name" value={form.name} onChange={handleChange} placeholder="Ej: Carlos Mendoza" />
+        </div>
+        <div className="form-group">
+          <label>Especialidad</label>
+          <input name="specialty" value={form.specialty} onChange={handleChange} placeholder="Ej: Fade clásico" />
+        </div>
+        <div className="form-group">
+          <label>Teléfono (formato 555-1234)</label>
+          <input name="phone" value={form.phone} onChange={handleChange} placeholder="555-1234" />
+        </div>
+        {/* El selector de activo solo aparece en modo edición */}
+        {barber && (
+          <div className="form-group">
+            <label>Estado</label>
+            <select name="active" value={form.active} onChange={handleChange}>
+              <option value={1}>Activo</option>
+              <option value={0}>Inactivo</option>
+            </select>
+          </div>
+        )}
+        <button type="submit" className="btn btn-primary">
+          {barber ? 'Actualizar' : 'Crear'}
+        </button>
+        {barber && (
+          <button type="button" className="btn btn-secondary" onClick={onCancel}>
+            Cancelar
+          </button>
+        )}
+      </form>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
+   COMPONENTE: BarberCard
+   Muestra la info de un barbero y los botones de acción.
+════════════════════════════════════════════════════════════ */
+function BarberCard({ barber, onEdit, onDelete }) {
+  return (
+    <div className="card">
+      <h3>{barber.name}</h3>
+      <span className={`badge ${barber.active ? 'active' : 'inactive'}`}>
+        {barber.active ? 'Activo' : 'Inactivo'}
+      </span>
+      <p>✂ {barber.specialty}</p>
+      <p>📞 {barber.phone}</p>
+      <p style={{fontSize:'11px', color:'#999'}}>Alta: {barber.created_at}</p>
+      <div className="card-actions">
+        <button className="btn btn-warning" onClick={onEdit}>Editar</button>
+        <button className="btn btn-danger"  onClick={onDelete}>Eliminar</button>
+      </div>
+    </div>
+  );
+}
+
+/* Montamos la aplicación React en el div#root */
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App />);
+
+</script>
+</body>
+</html>
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+VERIFICACIÓN DEL PASO 5
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Asegúrate de que el servidor sigue corriendo (npm start)
+2. Abre el navegador en: http://localhost:3000
+3. Debes ver las tarjetas de los 3 barberos del seed
+
+Flujo a probar:
+  ✓ Crear un barbero nuevo con el formulario
+  ✓ Editar uno existente (clic en "Editar")
+  ✓ Marcar un barbero como Inactivo al editar
+  ✓ Eliminar uno (confirmar en el alert)
+  ✓ Ver el badge "Inactivo" en rojo
+
+Si todo funciona → Di "siguiente" para el repaso final (Paso 6).

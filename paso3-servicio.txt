@@ -1,0 +1,158 @@
+════════════════════════════════════════════════════════════
+PASO 3 — Servicio (lógica de negocio y validaciones)
+════════════════════════════════════════════════════════════
+
+¿QUÉ VAMOS A HACER Y POR QUÉ?
+Crear la capa de servicio que contiene las reglas del negocio: validaciones,
+transformaciones y decisiones. El servicio sabe QUÉ está permitido;
+el repositorio sabe CÓMO guardarlo. Mantenerlos separados hace el código
+más fácil de probar y modificar.
+
+► NOTA PEDAGÓGICA — ¿Por qué no poner validaciones en el controlador?
+  El controlador maneja HTTP: lee el request, llama al servicio, responde.
+  Si metes validaciones ahí, mezclas responsabilidades. Si mañana
+  quieres llamar la misma lógica desde un worker o una tarea programada,
+  tendrías que duplicar las validaciones. En el servicio, quedan en un
+  solo lugar reutilizable desde cualquier capa.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CREAR: src/services/barber.service.js
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+/*
+ * ARCHIVO: barber.service.js
+ * ROL: Validaciones y lógica de negocio para barberos
+ * CAPA: Service
+ */
+
+const repository = require('../repositories/barber.repository');
+
+/* ─── Validación interna ─────────────────────────────────────
+   Revisa los campos y retorna un array de errores.
+   Si el array está vacío, los datos son válidos. */
+const validate = ({ name, specialty, phone }) => {
+  const errors = [];
+
+  if (!name || name.trim() === '') {
+    errors.push('El nombre es obligatorio');
+  }
+
+  if (!specialty || specialty.trim() === '') {
+    errors.push('La especialidad es obligatoria');
+  }
+
+  if (!phone || phone.trim() === '') {
+    errors.push('El teléfono es obligatorio');
+  } else if (!/^\d{3}-\d{4}$/.test(phone.trim())) {
+    /* La expresión regular valida el formato 555-1234 */
+    errors.push('El teléfono debe tener el formato 555-1234');
+  }
+
+  return errors;
+};
+
+/* ─── getAll ─────────────────────────────────────────────────
+   Sin lógica especial: simplemente delega al repositorio. */
+const getAll = () => {
+  return repository.findAll();
+};
+
+/* ─── getById ────────────────────────────────────────────────
+   Busca un barbero y lanza error si no existe. */
+const getById = (id) => {
+  const barber = repository.findById(id);
+
+  if (!barber) {
+    /* Lanzamos un Error con un campo personalizado "status"
+       para que el controlador sepa qué código HTTP responder */
+    const err = new Error(`No existe un barbero con id ${id}`);
+    err.status = 404;
+    throw err;
+  }
+
+  return barber;
+};
+
+/* ─── createBarber ───────────────────────────────────────────
+   Valida y crea un barbero nuevo. */
+const createBarber = (data) => {
+  const errors = validate(data);
+
+  if (errors.length > 0) {
+    const err = new Error(errors.join(' | '));
+    err.status = 400; // Bad Request
+    throw err;
+  }
+
+  /* Limpiamos espacios antes de guardar */
+  return repository.create({
+    name:      data.name.trim(),
+    specialty: data.specialty.trim(),
+    phone:     data.phone.trim(),
+  });
+};
+
+/* ─── updateBarber ───────────────────────────────────────────
+   Verifica que el barbero exista, valida y actualiza. */
+const updateBarber = (id, data) => {
+  /* Reutilizamos getById para verificar existencia */
+  getById(id);
+
+  const errors = validate(data);
+
+  if (errors.length > 0) {
+    const err = new Error(errors.join(' | '));
+    err.status = 400;
+    throw err;
+  }
+
+  /* active puede llegar como string "1"/"0" desde un form HTML,
+     lo convertimos a número entero */
+  const active = data.active !== undefined ? Number(data.active) : 1;
+
+  return repository.update(id, {
+    name:      data.name.trim(),
+    specialty: data.specialty.trim(),
+    phone:     data.phone.trim(),
+    active,
+  });
+};
+
+/* ─── deleteBarber ───────────────────────────────────────────
+   Verifica existencia y elimina. */
+const deleteBarber = (id) => {
+  getById(id); // lanza 404 si no existe
+  return repository.remove(id);
+};
+
+module.exports = { getAll, getById, createBarber, updateBarber, deleteBarber };
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+VERIFICACIÓN DEL PASO 3
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Prueba en un archivo temporal test-service.js en la raíz:
+
+  const service = require('./src/services/barber.service');
+
+  // Prueba 1: listar todos
+  console.log(service.getAll());
+
+  // Prueba 2: crear con datos inválidos (debe lanzar error)
+  try {
+    service.createBarber({ name: '', specialty: 'Fade', phone: '555-1234' });
+  } catch (e) {
+    console.log('Error esperado:', e.message);
+  }
+
+  // Prueba 3: crear válido
+  console.log(service.createBarber({ name: 'Test', specialty: 'Fade', phone: '555-9999' }));
+
+Ejecútalo con:
+
+  node test-service.js
+
+Debes ver la lista de barberos, el mensaje de error y el barbero creado.
+Elimina test-service.js y di "siguiente".
